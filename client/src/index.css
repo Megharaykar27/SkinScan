@@ -1,0 +1,32 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html { scroll-behavior: smooth; }
+  body { @apply font-sans; background: radial-gradient(1200px 600px at 10% -10%, #FFEDE5 0%, transparent 60%), radial-gradient(900px 500px at 100% 0%, #E2F6EE 0%, transparent 55%), #FBF7F4; min-height: 100vh; }
+  h1, h2, h3 { @apply font-display; letter-spacing: -0.01em; }
+  ::selection { background: #FBC4AE; }
+  :focus-visible { outline: 2px solid #EE8466; outline-offset: 2px; border-radius: 10px; }
+}
+
+@layer components {
+  .card { @apply rounded-[28px] border border-white/80 bg-white/70 shadow-soft backdrop-blur-xl; }
+  .card-solid { @apply rounded-[28px] border border-pearl-200 bg-white shadow-soft; }
+  .btn { @apply inline-flex items-center justify-center gap-2 rounded-full px-5 py-3 font-semibold transition active:scale-[0.97] disabled:cursor-not-allowed disabled:opacity-50; }
+  .btn-primary { @apply btn bg-ink text-white shadow-lift hover:bg-ink/90; }
+  .btn-peach { @apply btn bg-gradient-to-r from-peach-400 to-peach-500 text-white shadow-lift hover:brightness-105; }
+  .btn-soft { @apply btn border border-pearl-300 bg-white/80 text-ink hover:border-peach-300 hover:bg-white; }
+  .btn-ghost { @apply btn px-3 text-ink-soft hover:bg-white/70 hover:text-ink; }
+  .chip { @apply inline-flex items-center gap-1.5 rounded-full border border-pearl-300 bg-white/80 px-3.5 py-1.5 text-sm font-medium text-ink-soft transition hover:border-peach-300 hover:text-ink; }
+  .chip-on { @apply border-ink bg-ink text-white hover:border-ink hover:text-white; }
+  .input { @apply w-full rounded-2xl border border-pearl-300 bg-white/90 px-4 py-3 text-ink placeholder:text-ink-faint outline-none transition focus:border-peach-400 focus:ring-4 focus:ring-peach-100; }
+  .label { @apply mb-2 block text-xs font-bold uppercase tracking-[0.14em] text-ink-faint; }
+  .eyebrow { @apply text-xs font-bold uppercase tracking-[0.2em] text-peach-600; }
+  .skeleton { @apply animate-shimmer rounded-2xl bg-[linear-gradient(90deg,#F3ECE7_0%,#FFFDFB_50%,#F3ECE7_100%)] bg-[length:800px_100%]; }
+  .gradient-text { @apply bg-gradient-to-r from-peach-500 via-rose-400 to-mint-500 bg-clip-text text-transparent; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }
+}
