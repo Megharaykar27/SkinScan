@@ -29,9 +29,10 @@ import numpy as np
 
 MODEL = Path(__file__).parent / "models" / "face_detection_yunet_2023mar.onnx"
 EYE_DIST = 140.0  # working scale: pixels between the eye centres
-METRICS = ("redness", "oiliness", "spots", "texture", "blemishes")
+METRICS = ("redness", "oiliness", "spots", "texture", "blemishes", "dark_circles")
+ZONE_METRICS = METRICS[:5]  # dark circles are measured under the eyes, not in the five zones
 ZONES = ("forehead", "nose", "left_cheek", "right_cheek", "chin")
-WEIGHTS = {"redness": 0.22, "oiliness": 0.18, "spots": 0.22, "texture": 0.16, "blemishes": 0.22}
+WEIGHTS = {"redness": 0.21, "oiliness": 0.17, "spots": 0.20, "texture": 0.15, "blemishes": 0.21, "dark_circles": 0.06}
 
 
 class AnalysisError(Exception):
@@ -151,6 +152,25 @@ def _zones_from_5(f: np.ndarray, d: float) -> dict[str, np.ndarray]:
     }
 
 
+def _under_eyes_from_68(p: np.ndarray, d: float) -> list[np.ndarray]:
+    up = p[27] - p[8]
+    up = up / (np.linalg.norm(up) + 1e-6)
+    down = -up
+    out = []
+    for lid in (p[[36, 41, 40, 39]], p[[42, 47, 46, 45]]):  # outer corner -> lower lid -> inner corner
+        top = lid + down * 0.07 * d
+        out.append(np.vstack([top, (lid + down * 0.27 * d)[::-1]]))
+    return out
+
+
+def _under_eyes_from_5(f: np.ndarray, d: float) -> list[np.ndarray]:
+    el, er = f[0], f[1]
+    x = (er - el) / (np.linalg.norm(er - el) + 1e-6)
+    y = np.array([-x[1], x[0]])
+    P = lambda b, dx, dy: b + x * dx * d + y * dy * d  # noqa: E731
+    return [np.array([P(e, -0.26, 0.16), P(e, 0.24, 0.16), P(e, 0.2, 0.36), P(e, -0.22, 0.36)]) for e in (el, er)]
+
+
 # ---------------------------------------------------------------- helpers
 def _masked_blur(img: np.ndarray, mask: np.ndarray, sigma: float) -> np.ndarray:
     """Blur that only averages pixels inside the mask (normalised convolution).
@@ -196,6 +216,53 @@ def _encode_heat(heat: np.ndarray, out_size: tuple[int, int]) -> str:
     return base64.b64encode(buf.tobytes()).decode()
 
 
+ZONE_WORDS = {"forehead": "forehead", "nose": "nose", "left_cheek": "left cheek", "right_cheek": "right cheek", "chin": "chin"}
+
+
+def _where(zone_out: dict, pick) -> list[str]:
+    ranked = sorted(ZONES, key=lambda z: -pick(zone_out[z]))
+    return [ZONE_WORDS[z] for z in ranked if pick(zone_out[z]) > 0][:3]
+
+
+def _join(xs: list[str]) -> str:
+    return xs[0] if len(xs) == 1 else ", ".join(xs[:-1]) + " and " + xs[-1]
+
+
+def findings(zone_out: dict, overall: dict, circle_tone: str | None) -> list[dict]:
+    """Plain-English list of what was actually seen, with counts and places."""
+    out = []
+    dots = sum(v["counts"]["dots"] for v in zone_out.values())
+    bumps = sum(v["counts"]["blemishes"] for v in zone_out.values())
+    marks = sum(v["counts"]["spots"] for v in zone_out.values())
+    if dots >= 20:
+        w = _where(zone_out, lambda v: v["counts"]["dots"])
+        out.append({"type": "freckles", "count": dots, "where": w, "level": level(overall["spots"]),
+                    "text": f"About {dots} small brown dots, mostly on your {_join(w)}. This pattern looks like freckles, which are natural and harmless."})
+    count_level = lambda n: "high" if n >= 12 else "moderate" if n >= 6 else "mild"  # noqa: E731
+    if bumps >= 2 or overall["blemishes"] >= 25:
+        w = _where(zone_out, lambda v: v["counts"]["blemishes"])
+        by_count = count_level(bumps)
+        by_score = level(overall["blemishes"])
+        worst = max(by_count, by_score, key=["clear", "mild", "moderate", "high"].index)
+        out.append({"type": "breakouts", "count": bumps, "where": w, "level": worst,
+                    "text": f"{bumps} small red bump{'s' if bumps > 1 else ''} on your {_join(w)}, like pimples or irritated spots."})
+    if marks >= 2:
+        w = _where(zone_out, lambda v: v["counts"]["spots"])
+        out.append({"type": "dark_marks", "count": marks, "where": w, "level": count_level(marks),
+                    "text": f"{marks} darker mark{'s' if marks > 1 else ''} on your {_join(w)}, such as an old acne mark or a sun spot."})
+    for metric, kind, phrase in (("redness", "redness", "Redness"), ("oiliness", "shine", "Shine from oil"),
+                                 ("texture", "texture", "Visible texture or pores")):
+        if overall[metric] >= 25:
+            w = _where(zone_out, lambda v, m=metric: v["scores"][m] if v["scores"][m] >= 30 else 0) or ["face"]
+            out.append({"type": kind, "count": None, "where": w, "level": level(overall[metric]),
+                        "text": f"{phrase}, mostly on your {_join(w)}."})
+    if overall.get("dark_circles", 0) >= 25:
+        out.append({"type": "dark_circles", "count": None, "where": ["under-eyes"], "level": level(overall["dark_circles"]),
+                    "text": f"Darker under-eyes, {circle_tone}."})
+    order = {"high": 0, "moderate": 1, "mild": 2, "clear": 3}
+    return sorted(out, key=lambda f: order[f["level"]])
+
+
 def level(score: float) -> str:
     return "clear" if score < 25 else "mild" if score < 50 else "moderate" if score < 75 else "high"
 
@@ -221,6 +288,7 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
     d = EYE_DIST
     pts68 = face.landmarks68 * scale if face.landmarks68 is not None else None
     zones = _zones_from_68(pts68, d) if pts68 is not None else _zones_from_5(face.five * scale, d)
+    eyes = _under_eyes_from_68(pts68, d) if pts68 is not None else _under_eyes_from_5(face.five * scale, d)
 
     Hh, Ww = work.shape[:2]
     lab = cv2.cvtColor(work, cv2.COLOR_BGR2LAB).astype(np.float32)
@@ -276,13 +344,23 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
     dL = (L - _masked_blur(L, skin, s_spot)) * skin
     dA = (A - _masked_blur(A, skin, 0.09 * d)) * skin
     hp = (L - _masked_blur(L, skin, 0.025 * d)) * skin
+    # small pigment dots (freckles, tiny marks): darker AND browner (more yellow) than the skin
+    # just around them. Found at a fine scale so even faint freckles count.
+    sg = 0.03 * d
+    dL_fine = (L - _masked_blur(L, skin, sg)) * skin
+    dB_fine = (B - _masked_blur(B, skin, sg)) * skin
+    pig = (-dL_fine + 1.5 * dB_fine) / (L_med / 100)
+    pig_thr = max(7.0, 1.8 * float(np.std(pig[skin]))) if skin.any() else 99.0
+    pig_bin = (pig > pig_thr) & (dL_fine < 0) & (dA < 4) & skin
+    pig_dilated = cv2.dilate(pig_bin.astype(np.uint8), np.ones((5, 5), np.uint8)).astype(bool)
+
     # structural edges (smile lines, face outline, hairline) are not "texture": find the
     # strongest large-scale edges and leave them out of the texture measure
     Ls = cv2.GaussianBlur(L, (0, 0), 0.03 * d)
     grad = cv2.magnitude(cv2.Sobel(Ls, cv2.CV_32F, 1, 0), cv2.Sobel(Ls, cv2.CV_32F, 0, 1))
     edge = (grad > np.percentile(grad[skin], 85)) & skin if skin.any() else np.zeros_like(skin)
     edge = cv2.dilate(edge.astype(np.uint8), cv2.getStructuringElement(cv2.MORPH_ELLIPSE, (int(0.05 * d) | 1,) * 2)).astype(bool)
-    flat = skin & ~edge
+    flat = skin & ~edge & ~pig_dilated  # freckles are colour, not texture
     hp = hp * flat
     local_std = np.sqrt(np.maximum(_masked_blur(hp * hp, flat, 0.05 * d), 0))
 
@@ -301,7 +379,7 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
     zone_tex_raw = {}
     for name, m in masks.items():
         inner = cv2.erode(m.astype(np.uint8), erode).astype(bool)
-        if name == "nose":  # nostrils and the nose's side shadows are not dark spots
+        if name in ("nose", "forehead"):  # nostrils, nose-side shadows and hair wisps at the hairline are not spots
             inner = cv2.erode(inner.astype(np.uint8), erode).astype(bool)
         n_px = max(int(m.sum()), 1)
 
@@ -321,6 +399,10 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
         # mostly HOW MANY spots, plus their total size relative to the face (not to the zone,
         # so one faint mark in a small zone can't look like a big problem)
         spots = 100 * float(_clip01(0.6 * n_spots / 6 + 0.4 * (spot_area / d ** 2) / 0.05))
+        # small pigment dots per face-unit area (d^2); clear skin ~0-25, freckled ~80+
+        n_dots, _ = _components(pig_bin & inner, 3, (0.06 * d) ** 2)
+        dot_density = n_dots / max(inner.sum() / d ** 2, 0.05)
+        spots = max(spots, 100 * float(_clip01((dot_density - 20) / 60)))
 
         # blemishes: small red bumps (local redness peaks)
         blem_bin = (dA > 4.5) & inner
@@ -336,7 +418,7 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
         zone_out[name] = {
             "scores": {k: round(v, 1) for k, v in
                        dict(redness=redness, oiliness=oiliness, spots=spots, texture=texture, blemishes=blemishes).items()},
-            "counts": {"spots": n_spots, "blemishes": n_blem},
+            "counts": {"spots": n_spots, "blemishes": n_blem, "dots": n_dots},
             "area_px": n_px,
             "polygon": np.round(zones[name] / scale, 1).tolist(),  # in original-photo pixels
         }
@@ -345,9 +427,30 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
     areas = np.array([zone_out[z]["area_px"] for z in ZONES], np.float32)
     w_area = areas / areas.sum()
     overall = {}
-    for k in METRICS:
+    for k in ZONE_METRICS:
         vals = np.array([zone_out[z]["scores"][k] for z in ZONES])
         overall[k] = round(float(0.75 * np.dot(vals, w_area) + 0.25 * vals.max()), 1)
+    # ---- dark circles: under-eye brightness vs the person's own cheeks
+    eye_mask = np.zeros((Hh, Ww), np.uint8)
+    for poly in eyes:
+        cv2.fillPoly(eye_mask, [np.round(poly).astype(np.int32)], 1)
+    eye_mask = eye_mask.astype(bool) & (L > 0.45 * L_med) & ~(L > shine_thr)
+    cheek_mask = masks["left_cheek"] | masks["right_cheek"]
+    circle_tone = None
+    if eye_mask.sum() > 80 and cheek_mask.sum() > 80:
+        L_cheek, L_eye = float(np.median(L[cheek_mask])), float(np.median(L[eye_mask]))
+        drop = (L_cheek - L_eye) / (L_med / 100)  # % darker than the cheeks
+        overall["dark_circles"] = round(100 * float(_clip01((drop - 4) / 14)), 1)
+        if overall["dark_circles"] >= 25:
+            db = float(np.median(B[eye_mask]) - np.median(B[cheek_mask]))
+            circle_tone = "brownish (pigment)" if db >= 0 else "bluish or purple (thin skin, veins or shadow)"
+    else:
+        overall["dark_circles"] = 0.0
+    dark_map = np.zeros_like(L)
+    if eye_mask.any():
+        ref_L = float(np.median(L[cheek_mask])) if cheek_mask.any() else L_med
+        dark_map = _clip01((ref_L - L - 3) / 14) * eye_mask
+
     skin_score = round(100 - sum(WEIGHTS[k] * overall[k] for k in METRICS), 0)
 
     t_oil = (zone_out["forehead"]["scores"]["oiliness"] + zone_out["nose"]["scores"]["oiliness"]) / 2
@@ -364,7 +467,7 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
 
     concerns = sorted(
         [{"metric": k, "score": overall[k], "level": level(overall[k]),
-          "worst_zone": max(ZONES, key=lambda z: zone_out[z]["scores"][k])}
+          "worst_zone": "under_eyes" if k == "dark_circles" else max(ZONES, key=lambda z: zone_out[z]["scores"][k])}
          for k in METRICS if overall[k] >= 25],
         key=lambda c: -c["score"])
 
@@ -391,6 +494,8 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
         "skin_type_guess": skin_type,
         "concerns": concerns,
         "zones": zone_out,
+        "under_eyes": {"polygons": [np.round(p / scale, 1).tolist() for p in eyes], "tone": circle_tone},
+        "findings": findings(zone_out, overall, circle_tone),
         "quality": {"brightness": round(L_med / 2.55), "sharpness": round(sharp, 1), "eye_distance_px": round(d0),
                     "warnings": warnings, "confidence": round(confidence, 2),
                     "landmarks": "68-point (browser)" if face.landmarks68 is not None else "5-point (YuNet)"},
@@ -400,8 +505,10 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
     if heatmaps:
         inner_all = cv2.erode(union.astype(np.uint8), erode).astype(np.float32)
         face_mask = cv2.GaussianBlur(inner_all, (0, 0), 0.03 * d)
+        spot_map = np.maximum(spot_map, _clip01((pig - pig_thr * 0.7) / pig_thr) * (dL_fine < 0))
         maps = {"redness": red_map, "oiliness": shine_map, "spots": spot_map, "texture": tex_map, "blemishes": blem_map}
         result["heatmaps"] = {
             k: _encode_heat(cv2.GaussianBlur(v, (0, 0), 0.03 * d) * face_mask, (W0, H0)) for k, v in maps.items()
         }
+        result["heatmaps"]["dark_circles"] = _encode_heat(cv2.GaussianBlur(dark_map.astype(np.float32), (0, 0), 0.04 * d), (W0, H0))
     return result

@@ -96,7 +96,9 @@ export default function Progress() {
               {METRICS.map((m) => (
                 <div key={m.key} className="flex items-center justify-between rounded-2xl bg-white/80 px-4 py-3 text-sm">
                   <span className="flex items-center gap-2 font-semibold"><span className="h-2 w-2 rounded-full" style={{ background: m.color }} />{m.label}</span>
-                  <span className="flex items-center gap-3 tabular-nums text-ink-soft">{Math.round(a.overall[m.key])} → {Math.round(b.overall[m.key])} <Delta v={b.overall[m.key] - a.overall[m.key]} /></span>
+                  <span className="flex items-center gap-3 tabular-nums text-ink-soft">
+                    {a.overall[m.key] === undefined || b.overall[m.key] === undefined ? "—" : <>{Math.round(a.overall[m.key])} → {Math.round(b.overall[m.key])} <Delta v={b.overall[m.key] - a.overall[m.key]} /></>}
+                  </span>
                 </div>
               ))}
               <div className="flex items-center justify-between rounded-2xl bg-ink px-4 py-3 text-sm text-white">

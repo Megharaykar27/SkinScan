@@ -12,6 +12,7 @@ import { HttpError, auth, upload, wrap } from "../lib/http.js";
 import { UPLOAD_DIR, deleteImage, publicUrl, saveImage } from "../lib/storage.js";
 import { analyzeFace } from "../lib/analyzer.js";
 import { METRIC_INFO, TIPS, dermatologistNotes, ruleSummary } from "../lib/advice.js";
+import { remediesFor } from "../lib/remedies.js";
 import { writeSummary } from "../ai/gemini.js";
 import { analyzerProfile, getProfile } from "./profile.js";
 
@@ -31,6 +32,8 @@ export function toScan(row, { full = true } = {}) {
     ...base, ...result, summary: row.summary, summary_by: row.summary_by,
     heatmaps: Object.fromEntries(Object.entries(heat).map(([k, v]) => [k, publicUrl(v)])),
     tips: Object.fromEntries(result.concerns.map((c) => [c.metric, TIPS[METRIC_INFO[c.metric].concern]])),
+    findings: result.findings || [],
+    remedies: remediesFor(result.findings),
     dermatologist: dermatologistNotes(result.overall),
   };
 }

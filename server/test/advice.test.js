@@ -56,3 +56,25 @@ test("summary names the main concern and the user's first name", () => {
   assert.match(text, /^Megha,/);
   assert.match(text, /oiliness \(moderate/);
 });
+
+import { REMEDIES, remediesFor } from "../lib/remedies.js";
+
+test("every finding type the analyzer can report has a complete remedy card", () => {
+  for (const type of ["freckles", "breakouts", "dark_marks", "redness", "shine", "texture", "dark_circles"]) {
+    const r = REMEDIES[type];
+    assert.ok(r, type);
+    for (const key of ["title", "what", "best", "how", "timeline", "home", "skip", "doctor"]) assert.ok(r[key]?.length, `${type}.${key}`);
+  }
+});
+
+test("remedies follow the findings in order and skip unknown types", () => {
+  const out = remediesFor([{ type: "breakouts", level: "moderate" }, { type: "mystery" }, { type: "freckles", level: "mild" }]);
+  assert.deepEqual(out.map((r) => r.title), ["Breakouts (pimples)", "Freckles"]);
+  assert.equal(out[0].finding.level, "moderate");
+});
+
+test("dark circles add an eye-care step to the morning", () => {
+  const r = buildRoutine({ concerns: ["dark_circles"] });
+  assert.ok(r.am.some((s) => s.type === "eye care"));
+  assert.ok(!buildRoutine({}).am.some((s) => s.type === "eye care"));
+});

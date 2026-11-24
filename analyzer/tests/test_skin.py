@@ -55,7 +55,7 @@ def test_clear_skin_scores_low_for_every_skin_tone(path):
     # measures must not penalise skin tone: clear skin stays low for everyone.
     r = skin.analyze(path.read_bytes(), heatmaps=False)
     assert r["skin_score"] >= 70
-    for k in ("redness", "spots", "blemishes", "texture"):
+    for k in ("redness", "spots", "blemishes", "texture", "dark_circles"):
         assert r["overall"][k] < 50, (k, r["overall"])
 
 
@@ -226,3 +226,38 @@ def test_face_cut_off_at_the_edge_is_refused():
 def test_front_facing_photos_pass_the_pose_check(path):
     img = skin.load_image(path.read_bytes())
     skin.check_pose(skin.detect_face(img), img.shape[1], img.shape[0])
+
+
+def test_freckles_are_found_and_named_without_inflating_texture():
+    img, r0 = base()
+    out = img.copy()
+    for z in ("left_cheek", "right_cheek", "nose", "forehead"):
+        m, _ = zone_mask(r0, z, img.shape, 0.7)
+        ys, xs = np.nonzero(m)
+        for i in rng.choice(len(xs), 18 if z != "nose" else 8, replace=False):
+            cv2.circle(out, (int(xs[i]), int(ys[i])), 2, (95, 125, 170), -1)  # small light-brown dots
+    r1 = skin.analyze(encode(cv2.GaussianBlur(out, (3, 3), 0)), heatmaps=False)
+    kinds = {f["type"]: f for f in r1["findings"]}
+    assert "freckles" in kinds and kinds["freckles"]["count"] >= 30, r1["findings"]
+    assert r1["overall"]["spots"] > r0["overall"]["spots"] + 25
+    assert r1["overall"]["texture"] < 35
+
+
+def test_dark_circles_go_up_when_under_eyes_are_darker():
+    img, r0 = base()
+    out = img.astype(np.float32)
+    m = np.zeros(img.shape[:2], np.uint8)
+    for poly in r0["under_eyes"]["polygons"]:
+        cv2.fillPoly(m, [np.round(np.array(poly)).astype(np.int32)], 1)
+    soft = cv2.GaussianBlur(m.astype(np.float32), (0, 0), 4)[..., None]
+    out = out * (1 - 0.28 * soft) + np.array([90, 60, 70], np.float32) * 0.28 * soft  # darker, slightly purple
+    r1 = skin.analyze(encode(np.clip(out, 0, 255).astype(np.uint8)), heatmaps=False)
+    assert r1["overall"]["dark_circles"] > r0["overall"]["dark_circles"] + 20
+    assert r1["under_eyes"]["tone"] is not None
+
+
+@pytest.mark.parametrize("path", FACES, ids=lambda p: p.stem)
+def test_clear_faces_have_no_alarming_findings(path):
+    r = skin.analyze(path.read_bytes(), heatmaps=False)
+    assert all(f["level"] in ("clear", "mild") or f["type"] == "shine" for f in r["findings"]), r["findings"]
+    assert not any(f["type"] in ("freckles", "breakouts", "dark_marks") for f in r["findings"]), r["findings"]

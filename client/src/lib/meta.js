@@ -5,9 +5,11 @@ export const METRICS = [
   { key: "spots", label: "Dark spots", short: "Patches darker than the skin around them", color: "#A0745E" },
   { key: "texture", label: "Texture", short: "Visible bumps and pores", color: "#9D88E0" },
   { key: "blemishes", label: "Blemishes", short: "Small red bumps, like breakouts", color: "#EE8466" },
+  { key: "dark_circles", label: "Dark circles", short: "Darker skin under the eyes", color: "#5C6BC0" },
 ];
+export const ZONE_METRICS = METRICS.slice(0, 5); // dark circles are measured under the eyes, not per zone
 export const METRIC = Object.fromEntries(METRICS.map((m) => [m.key, m]));
-export const ZONE_LABEL = { forehead: "Forehead", nose: "Nose", left_cheek: "Left cheek", right_cheek: "Right cheek", chin: "Chin" };
+export const ZONE_LABEL = { forehead: "Forehead", nose: "Nose", left_cheek: "Left cheek", right_cheek: "Right cheek", chin: "Chin", under_eyes: "Under-eyes" };
 export const LEVEL = {
   clear: { label: "Clear", cls: "bg-mint-100 text-mint-600" },
   mild: { label: "Mild", cls: "bg-butter-100 text-[#9A7414]" },
@@ -25,7 +27,7 @@ export const VERDICT = {
 export const CONCERNS = [
   { key: "acne", label: "Breakouts" }, { key: "oiliness", label: "Oiliness" }, { key: "redness", label: "Redness" },
   { key: "pigmentation", label: "Dark spots" }, { key: "texture", label: "Texture & pores" },
-  { key: "dryness", label: "Dryness" }, { key: "aging", label: "Fine lines" },
+  { key: "dryness", label: "Dryness" }, { key: "aging", label: "Fine lines" }, { key: "dark_circles", label: "Dark circles" },
 ];
 export const SKIN_TYPES = [
   { key: "oily", label: "Oily", hint: "Shiny all over by midday" },

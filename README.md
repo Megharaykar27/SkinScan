@@ -8,7 +8,9 @@ SkinScan maps your skin from one selfie, checks any product's ingredient label a
 
 ## Features
 
-- **Selfie skin map.** 68 face points are found in the browser (face-api.js), then a Python engine measures five zones (forehead, nose, both cheeks, chin) for **redness, oiliness, dark spots, texture and blemishes**. Results show as a heatmap on your photo, a 0-100 skin score, a zone-by-zone table and a plain-English summary.
+- **Selfie skin map.** 68 face points are found in the browser (face-api.js), then a Python engine measures five zones (forehead, nose, both cheeks, chin) for **redness, oiliness, dark spots, texture and blemishes**, plus **dark circles** under the eyes. Results show as a heatmap on your photo, a 0-100 skin score, a zone-by-zone table and a plain-English summary.
+- **What we found.** Not just scores: a list with counts and places, like "about 60 small brown dots on your nose and cheeks: this pattern looks like freckles, which are harmless", "5 small red bumps on your chin", or "darker under-eyes, brownish (pigment)".
+- **Remedy plan.** A card for every finding: what it is, the best-studied ingredients with strengths, how to use them, when to expect results, safe home care, popular DIY remedies to skip (lemon, toothpaste, baking soda) and when to see a dermatologist.
 - **Fair across skin tones.** Every measure compares each zone with *your own* skin, not with a "reference" complexion. The test suite checks that clear skin scores low for light, medium and deep skin tones.
 - **Photo quality check.** Refuses side views and photos where the face is cut off, because the zones can't be placed fairly. Warns about dim light, blur, shadow on one side, a tilted head or a face that's too small, and lowers its confidence instead of pretending.
 - **Ingredient label checker.** Photograph a label (read in the browser with Tesseract.js), paste the list, or search a product by name. About 200 ingredients (with 400+ label names) are marked **good / fine / watch / avoid** for your skin type, sensitivity, breakouts and pregnancy, with the reason. Small text-reading mistakes like "Glyc0l" are still matched, but near-identical ingredients (retinol vs retinal) are never guessed.
@@ -23,13 +25,18 @@ SkinScan maps your skin from one selfie, checks any product's ingredient label a
 |---|---|
 | ![Scan result](docs/screenshots/scan-result.jpg) | ![Face landmarks](docs/screenshots/face-landmarks.jpg) |
 
-| Ingredient label check | Personal routine |
+| What we found + remedy plan | Ingredient label check |
 |---|---|
-| ![Label check](docs/screenshots/label-check.jpg) | ![Routine](docs/screenshots/routine.jpg) |
+| ![Remedy plan](docs/screenshots/remedy-plan.jpg) | ![Label check](docs/screenshots/label-check.jpg) |
 
-| Progress | Mobile |
+| Personal routine | Progress |
 |---|---|
-| ![Progress](docs/screenshots/progress.jpg) | <img src="docs/screenshots/mobile.jpg" width="260" alt="Mobile"> |
+| ![Routine](docs/screenshots/routine.jpg) | ![Progress](docs/screenshots/progress.jpg) |
+
+| Mobile | |
+|---|---|
+| <img src="docs/screenshots/mobile.jpg" width="260" alt="Mobile"> | |
+
 
 Demo faces are anonymous catalogue photos (see Credits). Product search was offline when these were taken, so the routine shows the fallback message instead of product cards.
 
@@ -59,10 +66,12 @@ Python engine (FastAPI + OpenCV)
   4. Per zone, measured against the person's own skin:
        redness    hue shift + share of pixels redder than the face's median
        oiliness   bright, low-colour highlights (shine)
-       dark spots small round patches darker than the surrounding skin
-       texture    fine-detail energy, ignoring smile lines, face outline and shine
+       dark spots small round patches darker than the surrounding skin, plus tiny
+                  pigment dots (darker AND browner than nearby skin) counted as freckles
+       dark circles under-eye brightness vs the person's own cheeks, tone = pigment or veins
+       texture    fine-detail energy, ignoring smile lines, face outline, shine and freckles
        blemishes  small local redness peaks
-  5. Heatmaps, skin score, skin-type guess, photo-quality warnings
+  5. Heatmaps, skin score, skin-type guess, findings with counts, photo-quality warnings
 ```
 
 A few details that keep results honest:
@@ -99,8 +108,8 @@ Restart `npm run dev`. Everything else works without it.
 npm test
 ```
 
-- **47 Python tests**, including "metamorphic" tests: a real face is digitally given redness, shine, dark spots, rough texture or red bumps, and the matching score must rise while the others stay steady. Others check fairness across four skin tones, agreement between the browser's 68-point map and the server's 5-point map, robustness to brightness and photo size, the ingredient matcher (typos, ambiguity, pregnancy, fragrance, pore-clogging), and refusing side views or cut-off faces.
-- **8 Node tests** for the routine builder: sunscreen always last in the morning, no retinoids in pregnancy, gentle choices for sensitive skin.
+- **53 Python tests**, including "metamorphic" tests: a real face is digitally given redness, shine, dark spots, freckles, darker under-eyes, rough texture or red bumps, and the matching score must rise while the others stay steady. Others check fairness across four skin tones, agreement between the browser's 68-point map and the server's 5-point map, robustness to brightness and photo size, the ingredient matcher (typos, ambiguity, pregnancy, fragrance, pore-clogging), and refusing side views or cut-off faces.
+- **11 Node tests** for the routine builder and remedy plan: sunscreen always last in the morning, no retinoids in pregnancy, gentle choices for sensitive skin, a complete remedy card for every finding type.
 
 The full browser flow (sign up, quiz, scan, heatmaps, routine, typed and photographed labels, progress, no-face error, mobile layout) was also tested end to end with Playwright.
 

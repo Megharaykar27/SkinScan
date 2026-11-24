@@ -8,9 +8,10 @@ export const METRIC_INFO = {
   spots:     { label: "Dark spots", concern: "pigmentation", short: "patches darker than the skin around them", good: "very few dark spots" },
   texture:   { label: "Texture",    concern: "texture",      short: "visible bumps and pores",                  good: "smooth-looking texture" },
   blemishes: { label: "Blemishes",  concern: "acne",         short: "small red bumps, like breakouts",          good: "very few blemishes" },
+  dark_circles: { label: "Dark circles", concern: "dark_circles", short: "darker skin under the eyes",          good: "bright under-eyes" },
 };
-export const ZONE_LABEL = { forehead: "forehead", nose: "nose", left_cheek: "left cheek", right_cheek: "right cheek", chin: "chin" };
-export const CONCERNS = ["acne", "oiliness", "redness", "pigmentation", "texture", "dryness", "aging"];
+export const ZONE_LABEL = { forehead: "forehead", nose: "nose", left_cheek: "left cheek", right_cheek: "right cheek", chin: "chin", under_eyes: "under-eyes" };
+export const CONCERNS = ["acne", "oiliness", "redness", "pigmentation", "texture", "dryness", "aging", "dark_circles"];
 
 export const TIPS = {
   redness: [
@@ -42,6 +43,11 @@ export const TIPS = {
     "Apply moisturiser on slightly damp skin to lock in water.",
     "Avoid foaming cleansers with SLS; use a cream cleanser.",
     "A humidifier helps in air-conditioned rooms.",
+  ],
+  dark_circles: [
+    "Sleep 7-8 hours and treat allergies: rubbing itchy eyes darkens the skin.",
+    "A cold compress for 5 minutes in the morning reduces puffiness.",
+    "Use sunscreen right up to the eye area.",
   ],
   aging: [
     "Daily sunscreen prevents most visible ageing.",
@@ -76,7 +82,7 @@ export function ruleSummary(result, name = "") {
   if (!concerns.length) return `${opener}. No measure came out above the "clear" range. Keep up a simple routine with daily sunscreen.`;
   const top = concerns.slice(0, 2).map((c) => `${METRIC_INFO[c.metric].label.toLowerCase()} (${c.level}, mostly on your ${ZONE_LABEL[c.worst_zone]})`);
   const typeLine = type === "normal" ? "" : ` The pattern of shine suggests ${type === "combination" ? "combination" : type} skin.`;
-  const best = Object.entries(result.overall).sort((a, b) => a[1] - b[1])[0][0];
+  const best = Object.entries(result.overall).filter(([k]) => k !== "dark_circles").sort((a, b) => a[1] - b[1])[0][0];
   const bestZone = Object.entries(zones).sort((a, b) => sum(a[1].scores) - sum(b[1].scores))[0][0];
   return `${opener}. The main things we noticed are ${fmtList(top)}.${typeLine} The good news: ${METRIC_INFO[best].good}, and your ${ZONE_LABEL[bestZone]} looks the clearest.`;
 }
@@ -153,10 +159,14 @@ export function buildRoutine(profile = {}, scan = null) {
     why: "Rebuilds the barrier overnight." };
 
   // broad search used when the specific term finds too few products
-  const FALLBACK = { cleanser: "cleanser", moisturiser: "moisturizer", sunscreen: "sunscreen", serum: "serum", treatment: "serum", weekly: "exfoliant" };
+  const FALLBACK = { cleanser: "cleanser", moisturiser: "moisturizer", sunscreen: "sunscreen", serum: "serum", treatment: "serum", weekly: "exfoliant", "eye care": "eye cream" };
   const step = (o, extra = {}) => ({ avoid: [], how: "", ...o, ...extra, fallback: FALLBACK[o.type] || "serum" });
+  const eyeStep = has("dark_circles") && step({ type: "eye care", title: "Eye cream with caffeine or niacinamide", search: "eye cream",
+    why: "Reduces puffiness and evens out under-eye darkness over time.", look_for: ["Caffeine", "Niacinamide", "Peptide"],
+    avoid: ["Fragrance"], how: "A rice-grain amount, tapped along the eye bone." });
   const am = [step(cleanser, { how: "Massage for 30 seconds, rinse with lukewarm water." }),
     amTreat && step({ type: "serum", ...amTreat }, { how: amTreat.how || "2-3 drops on dry skin." }),
+    eyeStep,
     step(moisturiser, { how: "A pea-to-almond-sized amount." }), step(sunscreen)].filter(Boolean);
   const pm = [step(cleanser, { title: `${cleanser.title} (twice if you wore sunscreen or makeup)`, how: "First wash removes sunscreen; second cleans the skin." }),
     pmTreat && step({ type: "treatment", ...pmTreat }, { how: pmTreat.how || "A thin layer, then wait a minute." }),

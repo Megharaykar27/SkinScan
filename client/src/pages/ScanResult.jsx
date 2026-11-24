@@ -1,10 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate, useParams } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { AlertTriangle, ArrowRight, Info, Layers, RotateCcw, Sparkles, Stethoscope, Trash2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, Ban, CheckCircle2, ChevronDown, Clock, Home, Info, Layers, RotateCcw, Search, Sparkles, Stethoscope, Trash2 } from "lucide-react";
 import toast from "react-hot-toast";
 import API, { errorMessage, img } from "../lib/api";
-import { LEVEL, METRIC, METRICS, ZONE_LABEL, fmtDate, levelOf } from "../lib/meta";
+import { LEVEL, METRIC, METRICS, ZONE_LABEL, ZONE_METRICS, fmtDate, levelOf } from "../lib/meta";
 import { LevelBadge, MetricBar, ScoreRing, rise, stagger } from "../components/ui";
 
 const TYPE_TEXT = { oily: "Oily", combination: "Combination", dry: "Possibly dry", normal: "Balanced" };
@@ -21,7 +21,15 @@ export function HeatmapViewer({ scan, metric, showZones = true, heat = 0.85 }) {
             className="absolute inset-0 h-full w-full object-cover" />
         )}
       </AnimatePresence>
-      {showZones && (
+      {showZones && metric === "dark_circles" && scan.under_eyes && (
+        <svg viewBox={`0 0 ${w} ${h}`} className="pointer-events-none absolute inset-0 h-full w-full">
+          {scan.under_eyes.polygons.map((poly, i) => (
+            <polygon key={i} points={poly.map((p) => p.join(",")).join(" ")} fill="none" stroke="#5C6BC0"
+              strokeWidth={Math.max(2, w / 280)} strokeDasharray={`${w / 90} ${w / 140}`} strokeLinejoin="round" />
+          ))}
+        </svg>
+      )}
+      {showZones && metric !== "dark_circles" && (
         <svg viewBox={`0 0 ${w} ${h}`} className="pointer-events-none absolute inset-0 h-full w-full">
           {Object.entries(scan.zones).map(([z, v], i) => {
             const s = metric ? v.scores[metric] : null;
@@ -35,6 +43,78 @@ export function HeatmapViewer({ scan, metric, showZones = true, heat = 0.85 }) {
         </svg>
       )}
     </div>
+  );
+}
+
+function Findings({ findings }) {
+  return (
+    <motion.div variants={rise} className="card p-5">
+      <p className="label">What we found</p>
+      <ul className="space-y-2.5">
+        {findings.map((f) => (
+          <li key={f.type} className="flex items-start gap-3 rounded-2xl bg-white/80 p-3.5">
+            <span className={`mt-0.5 shrink-0 rounded-full px-2.5 py-0.5 text-xs font-bold ${LEVEL[f.level].cls}`}>{LEVEL[f.level].label}</span>
+            <span className="text-sm leading-relaxed">{f.text}</span>
+          </li>
+        ))}
+      </ul>
+    </motion.div>
+  );
+}
+
+function RemedyCard({ r, open, onToggle }) {
+  return (
+    <div className={`overflow-hidden rounded-3xl border bg-white/85 transition ${open ? "border-ink shadow-soft" : "border-pearl-200"}`}>
+      <button onClick={onToggle} className="flex w-full items-center justify-between gap-3 px-5 py-4 text-left" aria-expanded={open}>
+        <span>
+          <span className="block text-lg font-semibold">{r.title}</span>
+          <span className="text-sm text-ink-soft">{r.best[0].name}{r.best[1] ? ` · ${r.best[1].name}` : ""}</span>
+        </span>
+        <span className="flex items-center gap-2">
+          <span className={`rounded-full px-2.5 py-0.5 text-xs font-bold ${LEVEL[r.finding.level].cls}`}>{LEVEL[r.finding.level].label}</span>
+          <ChevronDown size={18} className={`text-ink-faint transition ${open ? "rotate-180" : ""}`} />
+        </span>
+      </button>
+      <AnimatePresence initial={false}>
+        {open && (
+          <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} className="overflow-hidden">
+            <div className="space-y-5 border-t border-pearl-200 px-5 py-5 text-sm">
+              <p className="text-ink-soft">{r.what}</p>
+              <div>
+                <p className="mb-2 flex items-center gap-2 font-semibold"><CheckCircle2 size={16} className="text-mint-500" /> Best ingredients</p>
+                <ul className="grid gap-2 sm:grid-cols-2">
+                  {r.best.map((b) => <li key={b.name} className="rounded-2xl bg-mint-100/60 p-3"><b className="block text-ink">{b.name}</b><span className="text-ink-soft">{b.why}</span></li>)}
+                </ul>
+              </div>
+              <div>
+                <p className="mb-2 flex items-center gap-2 font-semibold"><Sparkles size={16} className="text-peach-500" /> How to use</p>
+                <ul className="space-y-1.5 text-ink-soft">{r.how.map((x) => <li key={x} className="flex gap-2"><span className="mt-1.5 h-1.5 w-1.5 shrink-0 rounded-full bg-peach-400" />{x}</li>)}</ul>
+              </div>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="rounded-2xl bg-pearl-100 p-3"><p className="mb-1 flex items-center gap-2 font-semibold"><Clock size={15} /> When you'll see results</p><p className="text-ink-soft">{r.timeline}</p></div>
+                <div className="rounded-2xl bg-pearl-100 p-3"><p className="mb-1 flex items-center gap-2 font-semibold"><Home size={15} /> Home care that helps</p><ul className="text-ink-soft">{r.home.map((x) => <li key={x}>{x}</li>)}</ul></div>
+              </div>
+              <div className="rounded-2xl bg-rose-100/70 p-3"><p className="mb-1 flex items-center gap-2 font-semibold text-rose-500"><Ban size={15} /> Skip these</p><ul className="text-ink-soft">{r.skip.map((x) => <li key={x}>{x}</li>)}</ul></div>
+              <p className="flex gap-2 text-ink-soft"><Stethoscope size={16} className="mt-0.5 shrink-0 text-mint-600" />{r.doctor}</p>
+            </div>
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
+  );
+}
+
+function RemedyPlan({ remedies }) {
+  const [open, setOpen] = useState(0);
+  return (
+    <motion.div variants={rise} className="card p-5">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
+        <p className="label mb-0">Your remedy plan</p>
+        <Link to="/routine" className="text-sm font-semibold text-peach-600">See it as a daily routine <ArrowRight size={14} className="inline" /></Link>
+      </div>
+      <div className="space-y-3">{remedies.map((r, i) => <RemedyCard key={r.title} r={r} open={open === i} onToggle={() => setOpen(open === i ? -1 : i)} />)}</div>
+      <p className="mt-3 flex items-center gap-1.5 text-xs text-ink-faint"><Search size={12} /> General skincare guidance from widely accepted dermatology advice, not a prescription.</p>
+    </motion.div>
   );
 }
 
@@ -87,7 +167,7 @@ export default function ScanResult() {
             </label>
           </div>
           <div className="flex flex-wrap gap-2">
-            {METRICS.map((m) => (
+            {METRICS.filter((m) => scan.heatmaps[m.key]).map((m) => (
               <button key={m.key} onClick={() => setMetric(m.key)} className={`chip ${metric === m.key ? "chip-on" : ""}`}>
                 <span className="h-2 w-2 rounded-full" style={{ background: m.color }} />{m.label}
               </button>
@@ -118,7 +198,7 @@ export default function ScanResult() {
           <motion.div variants={rise} className="card p-5">
             <p className="label">What we measured <span className="normal-case tracking-normal">(higher = more visible · tap to see where)</span></p>
             <div className="grid gap-2">
-              {METRICS.map((m, i) => (
+              {METRICS.filter((m) => scan.overall[m.key] !== undefined).map((m, i) => (
                 <MetricBar key={m.key} label={m.label} short={m.short} color={m.color} score={scan.overall[m.key]}
                   active={metric === m.key} onClick={() => setMetric(m.key)} delay={0.1 + i * 0.08} />
               ))}
@@ -129,13 +209,13 @@ export default function ScanResult() {
             <p className="label">Zone by zone</p>
             <table className="w-full min-w-[520px] text-sm">
               <thead><tr className="text-left text-xs text-ink-faint">
-                <th className="pb-2 font-semibold">Zone</th>{METRICS.map((m) => <th key={m.key} className="pb-2 text-center font-semibold">{m.label}</th>)}
+                <th className="pb-2 font-semibold">Zone</th>{ZONE_METRICS.map((m) => <th key={m.key} className="pb-2 text-center font-semibold">{m.label}</th>)}
               </tr></thead>
               <tbody>
                 {Object.entries(scan.zones).map(([z, v]) => (
                   <tr key={z} className="border-t border-pearl-200">
                     <td className="py-2.5 font-semibold">{ZONE_LABEL[z]}</td>
-                    {METRICS.map((m) => {
+                    {ZONE_METRICS.map((m) => {
                       const s = v.scores[m.key];
                       return <td key={m.key} className="py-2 text-center"><span className={`inline-block min-w-[3rem] rounded-full px-2 py-1 text-xs font-bold ${LEVEL[levelOf(s)].cls}`}>{Math.round(s)}</span></td>;
                     })}
@@ -145,7 +225,10 @@ export default function ScanResult() {
             </table>
           </motion.div>
 
-          {scan.concerns.length > 0 && (
+          {scan.findings?.length > 0 && <Findings findings={scan.findings} />}
+          {scan.remedies?.length > 0 && <RemedyPlan remedies={scan.remedies} />}
+
+          {!scan.remedies && scan.concerns.length > 0 && (
             <motion.div variants={rise} className="card p-5">
               <p className="label">What helps</p>
               <div className="grid gap-4 sm:grid-cols-2">
