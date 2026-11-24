@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useNavigate } from "react-router-dom";
 import { AnimatePresence, motion } from "framer-motion";
-import { ArrowRight, CheckCircle2, Glasses, Lightbulb, ScanFace, SmilePlus, Sun, Wand2 } from "lucide-react";
+import { AlertTriangle, ArrowRight, CheckCircle2, Glasses, Lightbulb, ScanFace, SmilePlus, Sun, Wand2 } from "lucide-react";
 import toast from "react-hot-toast";
 import API, { errorMessage, img } from "../lib/api";
 import { fmtDate } from "../lib/meta";
@@ -56,6 +56,7 @@ export default function Scan() {
   const [face, setFace] = useState(undefined); // undefined = not checked, null = not found
   const [phase, setPhase] = useState("idle");
   const [recent, setRecent] = useState([]);
+  const [problem, setProblem] = useState("");
   const nav = useNavigate();
 
   useEffect(() => {
@@ -65,6 +66,7 @@ export default function Scan() {
 
   const pick = async (file) => {
     setPhoto(asPhoto(file));
+    setProblem("");
     setFace(undefined);
     setPrep(null);
     if (!file) return setPhase("idle");
@@ -93,7 +95,8 @@ export default function Scan() {
       const { data } = await API.post("/scans", fd);
       nav(`/scans/${data.id}`, { state: { fresh: true } });
     } catch (e) {
-      toast.error(errorMessage(e), { duration: 6000 });
+      if (e?.response?.status === 422) setProblem(errorMessage(e)); // a photo problem the user can fix
+      else toast.error(errorMessage(e), { duration: 6000 });
       setPhase("ready");
     }
   };
@@ -115,7 +118,14 @@ export default function Scan() {
                 {phase !== "detecting" && face && <><CheckCircle2 size={16} className="text-mint-500" /> Face found: 68 points mapped in your browser.</>}
                 {phase !== "detecting" && face === null && <><ScanFace size={16} className="text-peach-500" /> We'll locate your face on the server.</>}
               </p>
-              <button onClick={analyse} disabled={phase !== "ready"} className="btn-peach w-full py-4 text-base">
+              {problem && (
+                <motion.div initial={{ opacity: 0, y: 6 }} animate={{ opacity: 1, y: 0 }} role="alert"
+                  className="flex gap-3 rounded-2xl border border-peach-300 bg-peach-100 p-4 text-sm text-peach-600">
+                  <AlertTriangle size={18} className="mt-0.5 shrink-0" />
+                  <span><b>This photo can't be measured.</b> {problem}</span>
+                </motion.div>
+              )}
+              <button onClick={analyse} disabled={phase !== "ready" || !!problem} className="btn-peach w-full py-4 text-base">
                 {phase === "analysing" ? <><Spinner /> Analysing…</> : <><Wand2 size={18} /> Analyse my skin</>}
               </button>
             </div>

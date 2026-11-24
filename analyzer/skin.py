@@ -90,6 +90,25 @@ def detect_face(img: np.ndarray, landmarks68: list | None = None) -> Face:
     return Face(None, five, tuple(int(v) for v in f[:4]), len(faces))
 
 
+def check_pose(face: Face, width: int, height: int) -> None:
+    """Refuse photos we can't measure fairly, instead of returning misleading scores.
+    Measured on front-facing photos: nose offset <= 0.09 and eye/face width ~0.45.
+    A side view scored 0.47 and 0.25."""
+    el, er, n, ml, mr = face.five
+    d = float(np.linalg.norm(er - el))
+    along = (er - el) / (d + 1e-6)
+    nose_offset = abs(float(np.dot(n - (el + er) / 2, along))) / (d + 1e-6)
+    bx, by, bw, bh = face.box
+    margin = 0.04 * bh
+    cut = bx < -margin or by < -margin or bx + bw > width + margin or by + bh > height + margin
+    eyes_at_edge = min(el[1], er[1]) < 0.02 * height or min(el[0], er[0]) < 0.01 * width or max(el[0], er[0]) > 0.99 * width
+    if cut or eyes_at_edge:
+        raise AnalysisError("Your whole face needs to be in the photo, from forehead to chin. Step back a little and try again.")
+    if nose_offset > 0.25 or d / max(bw, 1) < 0.33:
+        raise AnalysisError("Please face the camera straight on. Side or turned views can't be measured accurately, "
+                            "because the cheeks and forehead are hidden or squashed.")
+
+
 # ---------------------------------------------------------------- zones
 def _zones_from_68(p: np.ndarray, d: float) -> dict[str, np.ndarray]:
     up = p[27] - p[8]
@@ -191,6 +210,7 @@ def analyze(data: bytes, landmarks68: list | None = None, landmarks_size: tuple[
         sx, sy = W0 / landmarks_size[0], H0 / landmarks_size[1]
         landmarks68 = (np.asarray(landmarks68, np.float32) * [sx, sy]).tolist()
     face = detect_face(img, landmarks68)
+    check_pose(face, W0, H0)
 
     d0 = float(np.linalg.norm(face.five[1] - face.five[0]))
     if d0 < 18:

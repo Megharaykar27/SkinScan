@@ -199,3 +199,30 @@ def test_browser_68_point_map_agrees_with_server_5_point_map(name):
     assert abs(r68["skin_score"] - r5["skin_score"]) <= 12, (r68["overall"], r5["overall"])
     for k in ("redness", "spots", "blemishes", "texture"):
         assert r68["overall"][k] < 50, (k, r68["overall"])
+
+
+def _face(five, box):
+    return skin.Face(None, np.array(five, np.float32), box, 1)
+
+
+def test_side_view_is_refused():
+    # real side-view photo geometry: nose far off the eye midline, eyes close together
+    side = _face([[191, 48], [265, 38], [199, 89], [215, 156], [271, 149]], (132, 0, 298, 254))
+    with pytest.raises(skin.AnalysisError, match="face the camera"):
+        skin.check_pose(side, 572, 379)
+
+
+def test_face_cut_off_at_the_edge_is_refused():
+    img = skin.load_image(read())
+    h, w = img.shape[:2]
+    face = skin.detect_face(img)
+    top = int(face.five[:2, 1].min() + 10)  # crop just below the eyes
+    cropped = encode(img[top:, :])
+    with pytest.raises(skin.AnalysisError):
+        skin.analyze(cropped)
+
+
+@pytest.mark.parametrize("path", FACES, ids=lambda p: p.stem)
+def test_front_facing_photos_pass_the_pose_check(path):
+    img = skin.load_image(path.read_bytes())
+    skin.check_pose(skin.detect_face(img), img.shape[1], img.shape[0])

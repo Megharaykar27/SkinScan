@@ -10,7 +10,7 @@ SkinScan maps your skin from one selfie, checks any product's ingredient label a
 
 - **Selfie skin map.** 68 face points are found in the browser (face-api.js), then a Python engine measures five zones (forehead, nose, both cheeks, chin) for **redness, oiliness, dark spots, texture and blemishes**. Results show as a heatmap on your photo, a 0-100 skin score, a zone-by-zone table and a plain-English summary.
 - **Fair across skin tones.** Every measure compares each zone with *your own* skin, not with a "reference" complexion. The test suite checks that clear skin scores low for light, medium and deep skin tones.
-- **Photo quality check.** Warns about dim light, blur, shadow on one side, a tilted head or a face that's too small, and lowers its confidence instead of pretending.
+- **Photo quality check.** Refuses side views and photos where the face is cut off, because the zones can't be placed fairly. Warns about dim light, blur, shadow on one side, a tilted head or a face that's too small, and lowers its confidence instead of pretending.
 - **Ingredient label checker.** Photograph a label (read in the browser with Tesseract.js), paste the list, or search a product by name. About 200 ingredients (with 400+ label names) are marked **good / fine / watch / avoid** for your skin type, sensitivity, breakouts and pregnancy, with the reason. Small text-reading mistakes like "Glyc0l" are still matched, but near-identical ingredients (retinol vs retinal) are never guessed.
 - **Personal routine.** AM, PM and weekly steps built from your latest scan and your answers, with ingredients to look for and avoid, and **real products** from [Open Beauty Facts](https://world.openbeautyfacts.org), ranked by how well their ingredients suit you. Anything containing an ingredient you should avoid is never suggested.
 - **Progress tracking.** Charts of every measure over time and side-by-side comparison of any two scans.
@@ -99,7 +99,7 @@ Restart `npm run dev`. Everything else works without it.
 npm test
 ```
 
-- **41 Python tests**, including "metamorphic" tests: a real face is digitally given redness, shine, dark spots, rough texture or red bumps, and the matching score must rise while the others stay steady. Others check fairness across four skin tones, agreement between the browser's 68-point map and the server's 5-point map, robustness to brightness and photo size, and the ingredient matcher (typos, ambiguity, pregnancy, fragrance, pore-clogging).
+- **47 Python tests**, including "metamorphic" tests: a real face is digitally given redness, shine, dark spots, rough texture or red bumps, and the matching score must rise while the others stay steady. Others check fairness across four skin tones, agreement between the browser's 68-point map and the server's 5-point map, robustness to brightness and photo size, the ingredient matcher (typos, ambiguity, pregnancy, fragrance, pore-clogging), and refusing side views or cut-off faces.
 - **8 Node tests** for the routine builder: sunscreen always last in the morning, no retinoids in pregnancy, gentle choices for sensitive skin.
 
 The full browser flow (sign up, quiz, scan, heatmaps, routine, typed and photographed labels, progress, no-face error, mobile layout) was also tested end to end with Playwright.
@@ -132,7 +132,7 @@ The Python engine has interactive docs at http://localhost:8001/docs while it ru
 
 ## Limitations
 
-SkinScan works from a single 2D photo. Lighting, camera quality, makeup and expressions (a big smile creates shadows) all affect the numbers, so they're best for following **your own trend** in similar conditions, not for comparing people. It's a cosmetic tool and does not detect or diagnose any skin condition.
+SkinScan works from a single front-facing 2D photo (side views are refused). Lighting, camera quality, makeup and expressions (a big smile creates shadows) all affect the numbers, so they're best for following **your own trend** in similar conditions, not for comparing people. It's a cosmetic tool and does not detect or diagnose any skin condition.
 
 ## Credits and licences
 
