@@ -1,0 +1,20 @@
+{
+  "name": "skinscan",
+  "version": "1.0.0",
+  "private": true,
+  "description": "SkinScan: selfie skin analysis (Python + OpenCV), ingredient label checker and personalised routine (React + Node).",
+  "type": "module",
+  "scripts": {
+    "setup": "node scripts/setup.mjs",
+    "dev": "concurrently -k -n engine,api,web -c green,magenta,cyan \"node scripts/analyzer.mjs\" \"npm --prefix server run dev\" \"npm --prefix client run dev\"",
+    "test": "node scripts/test.mjs",
+    "build": "npm --prefix client run build"
+  },
+  "engines": {
+    "node": ">=22.13"
+  },
+  "author": "Megha Raykar",
+  "devDependencies": {
+    "concurrently": "^10.0.7"
+  }
+}
